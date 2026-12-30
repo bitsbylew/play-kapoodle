@@ -182,6 +182,7 @@ puzzles.push(
  ['PVRCGS', 'TTRRSPPVVVVTTRRSSPPGBBYYWRSAOPGGBYWWWSAOCCGBYYWAAAOOCGB']
 )
 function start(n,restart=false){
+ burst=null
  cancelReset()
  level=(n+puzzles.length)%puzzles.length;solution={};placed={};shapes={};historyStack=[]
  const [loose,layout]=puzzles[level]
@@ -334,6 +335,48 @@ function show(title,body,label,action){
 }
 $('help').onclick=()=>show('How to play','Fill every socket with the six loose pieces. Drag a piece onto the board, or select it and tap near its center on the board. Tap the selected piece to rotate clockwise. Use the Flip button to flip vertically. Progress saves automatically in this browser. A checkmark marks a solved puzzle. Hold Reset for three seconds to restart only this puzzle. Tap a piece you placed to pick it up again. Starting pieces stay fixed. Hint fits the selected piece and may return conflicting pieces to the tray.','Got it')
 window.onresize=draw
+// Require three alternating acceleration peaks within a single short burst.
+let burst=null,quietUntil=0
+function detectShake(event){
+ const now=performance.now()
+ if(document.hidden||completed||drag||hold||$('modal').open||now<quietUntil){
+  burst=null
+  return
+ }
+ const a=event.acceleration?.x!=null?event.acceleration:event.accelerationIncludingGravity
+ if(!a)return
+ const vector=[a.x,a.y,a.z]
+ const magnitude=Math.hypot(...vector)
+ if(!Number.isFinite(magnitude)||magnitude<15)return
+ const direction=vector.map(v=>v/magnitude)
+ if(!burst||now-burst.start>850||now-burst.last>430){
+  burst={start:now,last:now,direction,peaks:1}
+  return
+ }
+ if(now-burst.last<55||direction.reduce((sum,v,i)=>sum+v*burst.direction[i],0)>-.25)return
+ burst.last=now
+ burst.direction=direction
+ if(++burst.peaks<3)return
+ burst=null
+ quietUntil=now+1800
+ completed=true
+ draw()
+ tone(930)
+ if(!storageBlocked)$('message').textContent='Puzzle marked complete ✓'
+}
+function listenForShake(){
+ window.addEventListener('devicemotion',detectShake)
+}
+document.addEventListener('visibilitychange',()=>{burst=null})
+// Some mobile browsers require a user gesture to request motion access.
+if(typeof window.DeviceMotionEvent?.requestPermission==='function'){
+ document.querySelector('.logo').addEventListener('click',async()=>{
+  try{
+   if(await DeviceMotionEvent.requestPermission()==='granted')listenForShake()
+  }catch{/* Motion access is optional. */}
+ })
+}
+listenForShake()
 const current=read('current')
 start(Number.isInteger(current)&&current>=0&&current<puzzles.length?current:0)
 </script></html>
