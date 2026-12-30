@@ -87,7 +87,48 @@ function piece(k,p,unit){
 }
 let level=0,solution,placed,shapes,keys,selected,historyStack,drag
 const all=Object.keys(colors),cell=([x,y])=>y*11+x
-function start(n){
+const prefix='kapoodle.v1.'
+const session=new Map()
+function read(key){
+ try{return JSON.parse(session.get(key)??localStorage.getItem(prefix+key))}
+ catch{return null}
+}
+function write(key,value){
+ const data=JSON.stringify(value)
+ if(session.get(key)===data)return
+ session.set(key,data)
+ try{localStorage.setItem(prefix+key,data)}catch{storageBlocked=true}
+}
+let storageBlocked=false,completed=false
+function restore(state){
+ const signature=p=>p.map(([x,y])=>x+','+y).sort().join('|')
+ const occupied=new Set(Object.values(placed).flat().map(cell))
+ const pieces={},orientations={}
+ for(const k of keys){
+  const allowed=new Set()
+  let p=shapes[k]
+  for(let i=0;i<4;i++){
+   allowed.add(signature(p))
+   allowed.add(signature(transform(p,true)))
+   p=transform(p,false)
+  }
+  const shape=state.shapes[k]
+  if(!allowed.has(signature(shape)))return
+  orientations[k]=shape
+  const pos=state.placed[k]
+  if(!pos)continue
+  if(!allowed.has(signature(norm(pos))))return
+  for(const [x,y] of pos){
+   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=11||y<0||y>=5||occupied.has(y*11+x))return
+   occupied.add(y*11+x)
+  }
+  pieces[k]=pos
+ }
+ Object.assign(placed,pieces)
+ Object.assign(shapes,orientations)
+ selected=keys.includes(state.selected)&&!placed[state.selected]?state.selected:keys.find(k=>!placed[k])
+}
+function start(n,restart=false){
  cancelReset()
  level=(n+24)%24;solution={};placed={};shapes={};historyStack=[]
  map.forEach((row,y)=>[...row].forEach((k,x)=>(solution[k]??=[]).push([level%2?10-x:x,level%4>=2?4-y:y])))
@@ -97,18 +138,28 @@ function start(n){
  shapes[k]=norm(solution[k])
  for(let j=0;j<(level+keys.indexOf(k)+1)%4;j++)shapes[k]=transform(shapes[k],false)
  }
- selected=keys[0];draw()
+ selected=keys[0]
+ const state=read('level.'+level)
+ completed=state?.completed===true
+ if(state&&!restart){
+  try{restore(state)}catch{/* Ignore invalid saves without affecting other levels. */}
+ }
+ write('current',level)
+ draw()
 }
 const fits=p=>p.every(([x,y])=>x>=0&&x<11&&y>=0&&y<5&&!at(x,y))
 function at(x,y){return all.find(k=>placed[k]?.some(([a,b])=>a===x&&b===y))}
 function save(){historyStack.push(structuredClone({placed,shapes,selected}))}
 function draw(){
+ completed ||= !selected
+ write('level.'+level,{placed,shapes,selected,completed})
  board.replaceChildren();tray.replaceChildren()
- $('title').textContent='Puzzle '+String(level+1).padStart(2,'0')
+ $('title').textContent='Puzzle '+String(level+1).padStart(2,'0')+(completed?' ✓':'')
  $('progress').innerHTML='<b>'+Object.keys(placed).length+'</b> / 12 placed'
  $('undo').disabled=!historyStack.length
  $('rotate').disabled=$('flip').disabled=!selected
- $('message').textContent=selected?'Tap selected piece to rotate · Drag to place':'Tap a piece to select it'
+ $('message').textContent=selected?'Tap selected piece to rotate · Drag to place':'Puzzle complete! Use the arrows to change levels.'
+ if(storageBlocked)$('message').textContent='Storage unavailable. Progress lasts for this session.'
  for(let i=0;i<55;i++){let d=document.createElement('div');d.className='hole';board.append(d)}
  const u=board.getBoundingClientRect().width/11
  for(const [k,p] of Object.entries(placed)){
@@ -189,7 +240,7 @@ function beginReset(id){
  hold={id,timer:setInterval(()=>{
   if(--count){label.textContent=count;return}
   cancelReset()
-  start(level)
+  start(level,true)
   tone(330)
  },1000)}
 }
@@ -227,9 +278,10 @@ function show(title,body,label,action){
  const m=$('modal');m.querySelector('h2').textContent=title;m.querySelector('p').textContent=body
  $('next').textContent=label;$('next').onclick=()=>{m.close();action?.()};m.showModal()
 }
-$('help').onclick=()=>show('How to play','Fill every socket with the six loose pieces. Drag a piece onto the board, or select it and tap near its center on the board. Tap the selected piece to rotate clockwise. Use the Flip button to flip vertically. Hold Reset for three seconds to restart. Tap a piece you placed to pick it up again. Starting pieces stay fixed. Hint fits the selected piece and may return conflicting pieces to the tray.','Got it')
+$('help').onclick=()=>show('How to play','Fill every socket with the six loose pieces. Drag a piece onto the board, or select it and tap near its center on the board. Tap the selected piece to rotate clockwise. Use the Flip button to flip vertically. Progress saves automatically in this browser. A checkmark marks a solved puzzle. Hold Reset for three seconds to restart only this puzzle. Tap a piece you placed to pick it up again. Starting pieces stay fixed. Hint fits the selected piece and may return conflicting pieces to the tray.','Got it')
 window.onresize=draw
-start(0)
+const current=read('current')
+start(Number.isInteger(current)&&current>=0&&current<24?current:0)
 </script></html>
 
 <!--
