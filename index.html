@@ -28,6 +28,15 @@ canvas{display:block;touch-action:none;cursor:grab;filter:drop-shadow(0 4px 3px 
 #reset span{min-width:3em}
 #reset.holding{background:#9d3042;color:white;transform:none}
 #reset.holding span{font-weight:900;scale:1.4}
+#countdown{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:20;opacity:0;background:radial-gradient(circle,#9d304248,#080c16b8 72%);transition:opacity .12s}
+#countdown::before{content:'';position:absolute;inset:0;background:radial-gradient(circle,#ff497555,transparent 65%);opacity:0}
+#countdown.show{opacity:1}
+#countdown span{position:relative;font:clamp(140px,42vmin,300px)/1 Anton;color:#fff;paint-order:stroke fill;-webkit-text-stroke:6px #5c1220;text-shadow:0 10px 0 #9d3042,0 20px 40px #040813cc,0 0 70px #ff4975bb;opacity:0}
+#countdown.flash::before{animation:reset-pulse .98s ease-out}
+#countdown.flash span{animation:reset-num .98s cubic-bezier(.16,1,.3,1)}
+@keyframes reset-pulse{0%{opacity:1}100%{opacity:0}}
+@keyframes reset-num{0%{opacity:0;transform:scale(1.65)}14%{opacity:1;transform:scale(1)}68%{opacity:1;transform:scale(.94)}100%{opacity:0;transform:scale(.76)}}
+@media(prefers-reduced-motion:reduce){#countdown.flash::before,#countdown.flash span{animation:none}#countdown.show span{opacity:1}}
 #flip svg{transform:rotate(90deg)}
 .slot{height:min(14vw,126px,15vh);display:grid;place-items:center;border:1px solid transparent;border-radius:18px;cursor:pointer}
 .selected{background:#ffcf3910;border-color:#ffcf39;box-shadow:inset 0 0 16px #ffcf390c}
@@ -44,6 +53,7 @@ dialog::backdrop{background:#040813c9}dialog button{width:100%}h2{margin:0}
 <main><section><nav><button id="prev" aria-label="Previous puzzle"></button><strong id="title"></strong><button id="forward" aria-label="Next puzzle"></button></nav><div id="progress"></div></section>
 <div id="case"><div id="board"></div></div><div id="message" role="status"></div><div id="tray"></div>
 <footer><button id="undo">Undo</button><button id="rotate">Rotate</button><button id="flip">Flip</button><button id="reset" aria-label="Hold for 3 seconds to reset" title="Hold for 3 seconds to reset"><span aria-live="polite">Reset</span></button><button id="hint">Hint</button></footer><button id="played" aria-pressed="false">Mark as played</button></main>
+<div id="countdown" aria-hidden="true"><span></span></div>
 <dialog id="modal"><h2></h2><p></p><button id="next"></button></dialog>
 <script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -132,7 +142,7 @@ function piece(k,p,unit){
  }else c.getContext('2d').drawImage(cache.get(key),0,0)
  return c
 }
-let level=0,solution,placed,shapes,keys,selected,historyStack,drag
+let level=0,currentLayout,solution,placed,shapes,keys,selected,historyStack,drag
 const all=Object.keys(colors),cell=([x,y])=>y*11+x
 const prefix='kapoodle.v1.'
 const session=new Map()
@@ -206,16 +216,171 @@ puzzles.push(
  ['WVABGY', 'SSSSBOOPPCCYSYGBOPPRRCYYYGBOPWRRATTGGBBWWWRATTGVVVVWAAA'],
  ['SVWCOT', 'RRACCWVVVVSRRACWWWPPSSROAAAWYYPPSBOOOTTYGGPSBBBBTTYYGGG'],
  ['AWCRYS', 'OGGGSSSSRRROOOGGSPPRRVTTCCYYWPPAVTTCBYWWWPAVBBBBYYWAAAV'],
- ['WPBTRV', 'OOOYYARRRPPOGGGYARRPPSGGWYYAAAPSSCWWWBBBBTTSCCWVVVVBTTS'],
- ['SORYGB', 'OOBBBBGGGYYSOAAABTTGGYSOACCWTTPYYSSACWWWPPRRSVVVVWPPRRR'],
- ['PYOBTC', 'CVVVVYYYAAACCOOOYWYARRTTPPOWWWARRTTSPPBWGGGRSSSSPBBBBGG'],
- ['COWBPS', 'RRRYYYCCOOOVRRYSYCPOTTVASSSSWPPTTVAGGGWWWPPBVAAAGGWBBBB'],
- ['PVRCGS', 'TTRRSPPVVVVTTRRSSPPGBBYYWRSAOPGGBYWWWSAOCCGBYYWAAAOOCGB']
+ ['WPBTRV', 'OOOYYARRRPPOGGGYARRPPSGGWYYAAAPSSCWWWBBBBTTSCCWVVVVBTTS']
 )
+const generated=new Map()
+let placementsByCell
+function initPlacements(){
+ if(placementsByCell)return placementsByCell
+ const base={}
+ map.forEach((row,y)=>[...row].forEach((k,x)=>(base[k]??=[]).push([x,y])))
+ const byCell=Array.from({length:55},()=>[])
+ for(let pi=0;pi<all.length;pi++){
+  const seen=new Set()
+  let p=norm(base[all[pi]])
+  for(let i=0;i<4;i++){
+   for(const q of [p,transform(p,true)]){
+    const sig=q.map(([x,y])=>x+','+y).sort().join('|')
+    if(seen.has(sig))continue
+    seen.add(sig)
+    const w=size(q,0),h=size(q,1)
+    for(let y=0;y<=5-h;y++)for(let x=0;x<=11-w;x++){
+     let lo=0,hi=0
+     const cells=[]
+     for(const [dx,dy] of q){
+      const c=(y+dy)*11+x+dx
+      cells.push(c)
+      if(c<28)lo|=1<<c;else hi|=1<<(c-28)
+     }
+     const pl={pi,lo,hi,cells}
+     for(const c of cells)byCell[c].push(pl)
+    }
+   }
+   p=transform(p,false)
+  }
+ }
+ return placementsByCell=byCell
+}
+function mulberry32(seed){
+ let a=seed>>>0
+ return()=>{
+  a=(a+0x6D2B79F5)>>>0
+  let t=Math.imul(a^(a>>>15),1|a)
+  t=(t+Math.imul(t^(t>>>7),61|t))^t
+  return((t^(t>>>14))>>>0)/4294967296
+ }
+}
+function shuffle(arr,rng){
+ for(let i=arr.length-1;i>0;i--){
+  const j=(rng()*(i+1))|0
+  ;[arr[i],arr[j]]=[arr[j],arr[i]]
+ }
+ return arr
+}
+function countSolutions(byCell,lo,hi,used,cap=2){
+ let count=0
+ function dfs(lo,hi,used){
+  if(used===0xfff){count++;return}
+  let best=-1,bestCount=9999
+  for(let c=0;c<55;c++){
+   if(c<28?(lo&(1<<c)):(hi&(1<<(c-28))))continue
+   const list=byCell[c]
+   let cnt=0
+   for(let i=0;i<list.length;i++){
+    const pl=list[i]
+    if((used&(1<<pl.pi))===0&&(lo&pl.lo)===0&&(hi&pl.hi)===0&&++cnt>=bestCount)break
+   }
+   if(!cnt)return
+   if(cnt<bestCount){bestCount=cnt;best=c;if(cnt===1)break}
+  }
+  const list=byCell[best]
+  for(let i=0;i<list.length;i++){
+   const pl=list[i]
+   if((used&(1<<pl.pi))===0&&(lo&pl.lo)===0&&(hi&pl.hi)===0){
+    dfs(lo|pl.lo,hi|pl.hi,used|(1<<pl.pi))
+    if(count>=cap)return
+   }
+  }
+ }
+ dfs(lo,hi,used)
+ return count
+}
+function generatePuzzle(n){
+ const byCell=initPlacements()
+ const rng=mulberry32(Math.imul(n+1,2654435761)^0x9e3779b9)
+ const cellOrder=Array.from({length:55},(_,i)=>i)
+ let tiling=null
+ while(!tiling){
+  shuffle(cellOrder,rng)
+  const cur=[]
+  let steps=0
+  function solve(lo,hi,used){
+   if(used===0xfff)return true
+   if(++steps>4000)return false
+   let best=-1,bestCount=9999
+   for(let idx=0;idx<55;idx++){
+    const c=cellOrder[idx]
+    if(c<28?(lo&(1<<c)):(hi&(1<<(c-28))))continue
+    const list=byCell[c]
+    let cnt=0
+    for(let i=0;i<list.length;i++){
+     const pl=list[i]
+     if((used&(1<<pl.pi))===0&&(lo&pl.lo)===0&&(hi&pl.hi)===0&&++cnt>=bestCount)break
+    }
+    if(!cnt)return false
+    if(cnt<bestCount){bestCount=cnt;best=c;if(cnt===1)break}
+   }
+   const list=byCell[best],valid=[]
+   for(let i=0;i<list.length;i++){
+    const pl=list[i]
+    if((used&(1<<pl.pi))===0&&(lo&pl.lo)===0&&(hi&pl.hi)===0)valid.push(pl)
+   }
+   shuffle(valid,rng)
+   for(let i=0;i<valid.length;i++){
+    const pl=valid[i]
+    cur.push(pl)
+    if(solve(lo|pl.lo,hi|pl.hi,used|(1<<pl.pi)))return true
+    cur.pop()
+    if(steps>4000)return false
+   }
+   return false
+  }
+  if(solve(0,0,0))tiling=cur
+ }
+ const grid=new Int8Array(55),byPiece=new Array(12)
+ for(const pl of tiling){
+  byPiece[pl.pi]=pl
+  for(const c of pl.cells)grid[c]=pl.pi
+ }
+ const adj=new Int16Array(12)
+ for(let y=0;y<5;y++)for(let x=0;x<11;x++){
+  const a=grid[y*11+x]
+  if(x<10){const b=grid[y*11+x+1];if(a!==b){adj[a]|=1<<b;adj[b]|=1<<a}}
+  if(y<4){const b=grid[(y+1)*11+x];if(a!==b){adj[a]|=1<<b;adj[b]|=1<<a}}
+ }
+ let loose=null
+ for(let tries=0;tries<24;tries++){
+  const first=(rng()*12)|0,chosen=[first]
+  let mask=1<<first
+  while(chosen.length<6){
+   let frontier=0
+   for(const pi of chosen)frontier|=adj[pi]
+   frontier&=~mask
+   const opts=[]
+   for(let i=0;i<12;i++)if(frontier&(1<<i))opts.push(i)
+   const next=opts[(rng()*opts.length)|0]
+   mask|=1<<next
+   chosen.push(next)
+  }
+  if(!loose)loose=chosen
+  let lo=0,hi=0
+  const fixed=0xfff^mask
+  for(let i=0;i<12;i++)if(fixed&(1<<i)){lo|=byPiece[i].lo;hi|=byPiece[i].hi}
+  if(countSolutions(byCell,lo,hi,fixed,2)===1){loose=chosen;break}
+ }
+ shuffle(loose,rng)
+ return [loose.map(i=>all[i]).join(''),Array.from(grid,i=>all[i]).join('')]
+}
+function puzzle(n){
+ if(n<puzzles.length)return puzzles[n]
+ if(!generated.has(n))generated.set(n,generatePuzzle(n))
+ return generated.get(n)
+}
 function start(n,restart=false){
  cancelReset()
- level=(n+puzzles.length)%puzzles.length;solution={};placed={};shapes={};historyStack=[]
- const [loose,layout]=puzzles[level]
+ level=Math.max(0,n);solution={};placed={};shapes={};historyStack=[]
+ const [loose,layout]=puzzle(level)
+ currentLayout=layout
  for(let i=0;i<layout.length;i++)(solution[layout[i]]??=[]).push([i%11,Math.floor(i/11)])
  keys=loose.split('')
  for(const k of all){
@@ -224,7 +389,8 @@ function start(n,restart=false){
  for(let j=0;j<(level+keys.indexOf(k)+1)%4;j++)shapes[k]=transform(shapes[k],false)
  }
  selected=keys[0]
- const state=read('level.'+level)
+ const raw=read('level.'+level)
+ const state=raw&&(level<puzzles.length||raw.layout===layout)?raw:null
  completed=state?.completed===true
  played=state?.played??completed
  if(state&&!restart){
@@ -239,11 +405,12 @@ function save(){historyStack.push(structuredClone({placed,shapes,selected}))}
 function draw(){
  if(!selected&&!completed)played=true
  completed ||= !selected
- write('level.'+level,{placed,shapes,selected,completed,played})
+ write('level.'+level,level<puzzles.length?{placed,shapes,selected,completed,played}:{placed,shapes,selected,completed,played,layout:currentLayout})
  $('played').setAttribute('aria-pressed',String(played))
  $('played').textContent=played?'✓ Played':'Mark as played'
  board.replaceChildren();tray.replaceChildren()
  $('title').textContent='Puzzle '+String(level+1).padStart(2,'0')+(completed?' ✓':'')
+ $('prev').disabled=level===0
  $('progress').innerHTML='<b>'+Object.keys(placed).length+'</b> / 12 placed'
  $('undo').disabled=!historyStack.length
  $('rotate').disabled=$('flip').disabled=!selected
@@ -312,22 +479,32 @@ window.onpointerup=e=>{
 window.onpointercancel=()=>{drag?.el?.remove();drag=null;draw()}
 for(const k of ['rotate','flip'])$(k).onclick=()=>{save();shapes[selected]=transform(shapes[selected],k==='flip');tone(430);draw()}
 $('undo').onclick=()=>{({placed,shapes,selected}=historyStack.pop());draw()}
-const reset=$('reset'),label=reset.querySelector('span')
+const reset=$('reset'),label=reset.querySelector('span'),countdown=$('countdown'),countNum=countdown.querySelector('span')
 let hold=null
+function flashCount(n){
+ label.textContent=n
+ countNum.textContent=n
+ countdown.classList.add('show')
+ countdown.classList.remove('flash')
+ void countdown.offsetWidth
+ countdown.classList.add('flash')
+}
 function cancelReset(){
  if(!hold)return
  clearInterval(hold.timer)
  hold=null
  label.textContent='Reset'
  reset.classList.remove('holding')
+ countdown.classList.remove('show','flash')
+ countNum.textContent=''
 }
 function beginReset(id){
  if(hold||drag)return
  let count=3
  reset.classList.add('holding')
- label.textContent=count
+ flashCount(count)
  hold={id,timer:setInterval(()=>{
-  if(--count){label.textContent=count;return}
+  if(--count){flashCount(count);return}
   cancelReset()
   start(level,true)
   tone(330)
@@ -354,7 +531,7 @@ reset.onkeyup=e=>{if(hold?.id==='key'&&(e.key===' '||e.key==='Enter'))cancelRese
 reset.onblur=window.onblur=cancelReset
 document.addEventListener('visibilitychange',cancelReset)
 $('played').onclick=()=>{played=!played;draw()}
-$('prev').onclick=()=>start(level-1)
+$('prev').onclick=()=>{if(level)start(level-1)}
 $('forward').onclick=()=>start(level+1)
 $('hint').onclick=()=>{
  if(!selected)return
@@ -371,7 +548,7 @@ function show(title,body,label,action){
 $('help').onclick=()=>show('How to play','Fill every socket with the six loose pieces. Drag a piece onto the board, or select it and tap near its center on the board. Tap the selected piece to rotate clockwise. Use the Flip button to flip vertically. Progress saves automatically in this browser. A checkmark marks a solved puzzle. Hold Reset for three seconds to restart only this puzzle. Tap a piece you placed to pick it up again. Starting pieces stay fixed. Hint fits the selected piece and may return conflicting pieces to the tray.','Got it')
 window.onresize=draw
 const current=read('current')
-start(Number.isInteger(current)&&current>=0&&current<puzzles.length?current:0)
+start(Number.isInteger(current)&&current>=0?current:0)
 </script></html>
 
 <!--
