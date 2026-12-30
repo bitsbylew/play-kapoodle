@@ -85,7 +85,7 @@ scene.add(light,rim,new T.HemisphereLight(0xffffff,0xb2a6c8,1.22))
 const group=new T.Group();scene.add(group)
 const materials={},cache=new Map()
 function piece(k,p,unit){
- const w=size(p,0),h=size(p,1),key=k+JSON.stringify(p),c=document.createElement('canvas')
+ const w=size(p,0),h=size(p,1),key=k+JSON.stringify([...p].sort()),c=document.createElement('canvas')
  c.width=w*128;c.height=h*128;c.style.width=w*unit+'px';c.style.height=h*unit+'px'
  if(!cache.has(key)){
  group.clear()
@@ -144,11 +144,49 @@ function restore(state){
  Object.assign(shapes,orientations)
  selected=keys.includes(state.selected)&&!placed[state.selected]?state.selected:keys.find(k=>!placed[k])
 }
+const puzzles=['PTRBVC','YOGWSA','BSGWOP','RATYCV','WVPOYG','TGSCBR','YRPAOB','SGTVWC','AYSVGP','BWCTRO','OSRVWY','PTABCG','VAYWTC','RBPGSO','TWYOAB','GVSCPR','CVBGOY','PAWSRT','WOSGAC','TYRPBV','GABRWT','YVPSCO','OCPTGW','BSYAVR'].map((loose,i)=>{
+ const rows=i%4>=2?[...map].reverse():map
+ return [loose,rows.map(row=>i%2?[...row].reverse().join(''):row).join('')]
+})
+// Each new puzzle pairs its six loose pieces with a full 11 × 5 solution.
+puzzles.push(
+ ['BRGSWY', 'RRGGGBBYYYVRRRWGGBYSYVOOWWWPBASSVOTTWPPBASCVOTTPPAAASCC'],
+ ['SCYVRW', 'OORRSCCWYYVOPRRSCWWWYVOPPRSSAWYYVTTPPSBAGGGVTTBBBBAAAGG'],
+ ['SOWPGT', 'BBPSSSSGGTTVBPPSGGGRTTVBOPPWYYRRAVBOCWWWYRRAVOOCCWYYAAA'],
+ ['YGRWBO', 'AVVVVCBBBBSAGGGCCBPPSSAAAGGWYYPPSTTRRWWWYOPSTTRRRWYYOOO'],
+ ['BCPGSY', 'RRVVVVPBBBBRRRCCPPBAAAGGGCPPWYYOATTGGSWWWYOATTSSSSWYYOO'],
+ ['GRTBCS', 'SSSSVVVVBRRCCSTTBBBBRRCPPTTAYYWROPPGGGAYWWWOPGGAAAYYWOO'],
+ ['CPTGBS', 'CCRRRBYYYTTACSRRBYWYTTASSSSBWWWPOAAAGGBBWPPOVVVVGGGPPOO'],
+ ['GSYBVR', 'BBBBGRRROOOATTBGRRYYWOATTGGPPYWWWAAAGPPSYYWCVVVVPSSSSCC'],
+ ['WYPBCG', 'BBYYSSSSGTTVBYPPSCCGTTVBYYPPCWGGAVBRROPWWWGAVRRROOOWAAA'],
+ ['WACBVG', 'CCRRROOOTTBVCWRROPPTTBVWWWAPPGGGBVYWYAPGGSBBVYYYAAASSSS'],
+ ['WGRPVS', 'RRSSSSPPCTTRRRSBPPCCTTABBBBPGGWYYAOOOGGGWWWYAAAOVVVVWYY'],
+ ['SWTAVR', 'RRPBBBBAAAORRPPCCBAOOORGGPPCWAYYYTTGGGWWWYSYTTVVVVWSSSS'],
+ ['RSWPOG', 'CCRRBBBBAAACWRRRGGBAOVWWWGGGPPAOVYWYTTPPSOOVYYYTTPSSSSV'],
+ ['GWSTVY', 'ABBBBRRCCTTAGGGBRRPCTTAAAGGRPPWYYOSSSSPPWWWYOOOSVVVVWYY'],
+ ['TGBAWR', 'PGGVVVVAOOOPPGGGCCAOYYRPPTTCWAAAYRRBTTWWWSYYRRBBBBWSSSS'],
+ ['BVAPCO', 'OOOBVVVVAAACCOBBBBGGPARCYYWGGGPPARRYWWWSPPTTRRYYWSSSSTT'],
+ ['GASTVR', 'VRRROOOBYYYVPRROGGBYWYVPPGGGABWWWVSPPTTABBWCSSSSTTAAACC'],
+ ['GYBOPV', 'GGGSSSSOAAATTGGSBBOOOATTWYYBRRPPACWWWYBRRRPPCCWYYBVVVVP'],
+ ['ASVYBW', 'GRRRCOOOTTAGRRWCCPOTTAGGWWWPPSAAAYGYWPPSSSSBYYYVVVVBBBB'],
+ ['VPCRWG', 'PGGVVVVOOTTPPGGGWCCOTTAPPSWWWCOYYASSSSWBRRRYAAABBBBRRYY'],
+ ['YPRGSA', 'OOYYYARRRBBVOYWYARRCCBVOWWWAAAPCBVTTWGGGSPPBVTTGGSSSSPP'],
+ ['RWSVYA', 'GGGOOATTCCVBBGGOATTCPVBYYWOAAAPPVBYWWWRRPPSVBYYWRRRSSSS'],
+ ['WVABGY', 'SSSSBOOPPCCYSYGBOPPRRCYYYGBOPWRRATTGGBBWWWRATTGVVVVWAAA'],
+ ['SVWCOT', 'RRACCWVVVVSRRACWWWPPSSROAAAWYYPPSBOOOTTYGGPSBBBBTTYYGGG'],
+ ['AWCRYS', 'OGGGSSSSRRROOOGGSPPRRVTTCCYYWPPAVTTCBYWWWPAVBBBBYYWAAAV'],
+ ['WPBTRV', 'OOOYYARRRPPOGGGYARRPPSGGWYYAAAPSSCWWWBBBBTTSCCWVVVVBTTS'],
+ ['SORYGB', 'OOBBBBGGGYYSOAAABTTGGYSOACCWTTPYYSSACWWWPPRRSVVVVWPPRRR'],
+ ['PYOBTC', 'CVVVVYYYAAACCOOOYWYARRTTPPOWWWARRTTSPPBWGGGRSSSSPBBBBGG'],
+ ['COWBPS', 'RRRYYYCCOOOVRRYSYCPOTTVASSSSWPPTTVAGGGWWWPPBVAAAGGWBBBB'],
+ ['PVRCGS', 'TTRRSPPVVVVTTRRSSPPGBBYYWRSAOPGGBYWWWSAOCCGBYYWAAAOOCGB']
+)
 function start(n,restart=false){
  cancelReset()
- level=(n+24)%24;solution={};placed={};shapes={};historyStack=[]
- map.forEach((row,y)=>[...row].forEach((k,x)=>(solution[k]??=[]).push([level%2?10-x:x,level%4>=2?4-y:y])))
- keys=['PTRBVC','YOGWSA','BSGWOP','RATYCV','WVPOYG','TGSCBR','YRPAOB','SGTVWC','AYSVGP','BWCTRO','OSRVWY','PTABCG','VAYWTC','RBPGSO','TWYOAB','GVSCPR','CVBGOY','PAWSRT','WOSGAC','TYRPBV','GABRWT','YVPSCO','OCPTGW','BSYAVR'][level].split('')
+ level=(n+puzzles.length)%puzzles.length;solution={};placed={};shapes={};historyStack=[]
+ const [loose,layout]=puzzles[level]
+ for(let i=0;i<layout.length;i++)(solution[layout[i]]??=[]).push([i%11,Math.floor(i/11)])
+ keys=loose.split('')
  for(const k of all){
  if(!keys.includes(k))placed[k]=solution[k]
  shapes[k]=norm(solution[k])
@@ -297,7 +335,7 @@ function show(title,body,label,action){
 $('help').onclick=()=>show('How to play','Fill every socket with the six loose pieces. Drag a piece onto the board, or select it and tap near its center on the board. Tap the selected piece to rotate clockwise. Use the Flip button to flip vertically. Progress saves automatically in this browser. A checkmark marks a solved puzzle. Hold Reset for three seconds to restart only this puzzle. Tap a piece you placed to pick it up again. Starting pieces stay fixed. Hint fits the selected piece and may return conflicting pieces to the tray.','Got it')
 window.onresize=draw
 const current=read('current')
-start(Number.isInteger(current)&&current>=0&&current<24?current:0)
+start(Number.isInteger(current)&&current>=0&&current<puzzles.length?current:0)
 </script></html>
 
 <!--
