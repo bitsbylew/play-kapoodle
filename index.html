@@ -37,11 +37,13 @@ footer{justify-content:center;margin-top:24px}footer button{padding:0 18px;heigh
 dialog{background:#202a40;color:white;border:1px solid #ffffff29;border-radius:24px;width:min(90%,370px);padding:26px;line-height:1.6}
 dialog::backdrop{background:#040813c9}dialog button{width:100%}h2{margin:0}
 @media(max-width:680px){header{padding:18px 4%}.logo{font-size:26px}main{width:94%}#tray{grid-template-columns:repeat(3,1fr)}.slot{height:min(27vw,14svh)}footer{gap:6px}footer button{flex-direction:column;font-size:11px;padding:0;flex:1;height:61px;gap:4px}strong{font-size:18px}section nav{gap:9px}#progress{font-size:12px}#board{box-shadow:0 0 0 2px #111623}#message{font-size:13px}}
+#played{margin:16px auto 0;padding:0 18px;background:transparent;box-shadow:none;color:#bac4da;font-size:14px}
+#played[aria-pressed=true]{border-color:#30d8bc80;color:#55e1c9;background:#30d8bc12}
 </style>
 <header><div class="logo"><i></i>KAPOODLE</div><nav><button id="sound" aria-label="Toggle sound"></button><button id="help" aria-label="How to play"></button></nav></header>
 <main><section><nav><button id="prev" aria-label="Previous puzzle"></button><strong id="title"></strong><button id="forward" aria-label="Next puzzle"></button></nav><div id="progress"></div></section>
 <div id="case"><div id="board"></div></div><div id="message" role="status"></div><div id="tray"></div>
-<footer><button id="undo">Undo</button><button id="rotate">Rotate</button><button id="flip">Flip</button><button id="reset" aria-label="Hold for 3 seconds to reset" title="Hold for 3 seconds to reset"><span aria-live="polite">Reset</span></button><button id="hint">Hint</button></footer></main>
+<footer><button id="undo">Undo</button><button id="rotate">Rotate</button><button id="flip">Flip</button><button id="reset" aria-label="Hold for 3 seconds to reset" title="Hold for 3 seconds to reset"><span aria-live="polite">Reset</span></button><button id="hint">Hint</button></footer><button id="played" aria-pressed="false">Mark as played</button></main>
 <dialog id="modal"><h2></h2><p></p><button id="next"></button></dialog>
 <script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -115,7 +117,7 @@ function write(key,value){
  session.set(key,data)
  try{localStorage.setItem(prefix+key,data)}catch{storageBlocked=true}
 }
-let storageBlocked=false,completed=false
+let storageBlocked=false,completed=false,played=false
 function restore(state){
  const signature=p=>p.map(([x,y])=>x+','+y).sort().join('|')
  const occupied=new Set(Object.values(placed).flat().map(cell))
@@ -195,6 +197,7 @@ function start(n,restart=false){
  selected=keys[0]
  const state=read('level.'+level)
  completed=state?.completed===true
+ played=state?.played??completed
  if(state&&!restart){
   try{restore(state)}catch{/* Ignore invalid saves without affecting other levels. */}
  }
@@ -205,8 +208,11 @@ const fits=p=>p.every(([x,y])=>x>=0&&x<11&&y>=0&&y<5&&!at(x,y))
 function at(x,y){return all.find(k=>placed[k]?.some(([a,b])=>a===x&&b===y))}
 function save(){historyStack.push(structuredClone({placed,shapes,selected}))}
 function draw(){
+ if(!selected&&!completed)played=true
  completed ||= !selected
- write('level.'+level,{placed,shapes,selected,completed})
+ write('level.'+level,{placed,shapes,selected,completed,played})
+ $('played').setAttribute('aria-pressed',String(played))
+ $('played').textContent=played?'✓ Played':'Mark as played'
  board.replaceChildren();tray.replaceChildren()
  $('title').textContent='Puzzle '+String(level+1).padStart(2,'0')+(completed?' ✓':'')
  $('progress').innerHTML='<b>'+Object.keys(placed).length+'</b> / 12 placed'
@@ -318,6 +324,7 @@ reset.onkeydown=e=>{
 reset.onkeyup=e=>{if(hold?.id==='key'&&(e.key===' '||e.key==='Enter'))cancelReset()}
 reset.onblur=window.onblur=cancelReset
 document.addEventListener('visibilitychange',cancelReset)
+$('played').onclick=()=>{played=!played;draw()}
 $('prev').onclick=()=>start(level-1)
 $('forward').onclick=()=>start(level+1)
 $('hint').onclick=()=>{
