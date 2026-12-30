@@ -28,15 +28,12 @@ canvas{display:block;touch-action:none;cursor:grab;filter:drop-shadow(0 4px 3px 
 #reset span{min-width:3em}
 #reset.holding{background:#9d3042;color:white;transform:none}
 #reset.holding span{font-weight:900;scale:1.4}
-#countdown{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:20;opacity:0;background:radial-gradient(circle,#9d304248,#080c16b8 72%);transition:opacity .12s}
-#countdown::before{content:'';position:absolute;inset:0;background:radial-gradient(circle,#ff497555,transparent 65%);opacity:0}
+#countdown{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:20;opacity:0;background:#080c16b8}
 #countdown.show{opacity:1}
-#countdown span{position:relative;font:clamp(140px,42vmin,300px)/1 Anton;color:#fff;paint-order:stroke fill;-webkit-text-stroke:6px #5c1220;text-shadow:0 10px 0 #9d3042,0 20px 40px #040813cc,0 0 70px #ff4975bb;opacity:0}
-#countdown.flash::before{animation:reset-pulse .98s ease-out}
-#countdown.flash span{animation:reset-num .98s cubic-bezier(.16,1,.3,1)}
-@keyframes reset-pulse{0%{opacity:1}100%{opacity:0}}
-@keyframes reset-num{0%{opacity:0;transform:scale(1.65)}14%{opacity:1;transform:scale(1)}68%{opacity:1;transform:scale(.94)}100%{opacity:0;transform:scale(.76)}}
-@media(prefers-reduced-motion:reduce){#countdown.flash::before,#countdown.flash span{animation:none}#countdown.show span{opacity:1}}
+#countdown span{font:800 clamp(30px,8vw,56px)/1.1 system-ui;color:#fff;text-align:center;padding:0 24px}
+#countdown.flash span{animation:reset-flash .48s ease-out}
+@keyframes reset-flash{0%{opacity:.25}25%{opacity:1}100%{opacity:1}}
+@media(prefers-reduced-motion:reduce){#countdown.flash span{animation:none}}
 #flip svg{transform:rotate(90deg)}
 .slot{height:min(14vw,126px,15vh);display:grid;place-items:center;border:1px solid transparent;border-radius:18px;cursor:pointer}
 .selected{background:#ffcf3910;border-color:#ffcf39;box-shadow:inset 0 0 16px #ffcf390c}
@@ -52,7 +49,7 @@ dialog::backdrop{background:#040813c9}dialog button{width:100%}h2{margin:0}
 <header><div class="logo"><i></i>KAPOODLE</div><nav><button id="sound" aria-label="Toggle sound"></button><button id="help" aria-label="How to play"></button></nav></header>
 <main><section><nav><button id="prev" aria-label="Previous puzzle"></button><strong id="title"></strong><button id="forward" aria-label="Next puzzle"></button></nav><div id="progress"></div></section>
 <div id="case"><div id="board"></div></div><div id="message" role="status"></div><div id="tray"></div>
-<footer><button id="undo">Undo</button><button id="rotate">Rotate</button><button id="flip">Flip</button><button id="reset" aria-label="Hold for 3 seconds to reset" title="Hold for 3 seconds to reset"><span aria-live="polite">Reset</span></button><button id="hint">Hint</button></footer><button id="played" aria-pressed="false">Mark as played</button></main>
+<footer><button id="undo">Undo</button><button id="rotate">Rotate</button><button id="flip">Flip</button><button id="reset" aria-label="Hold to reset" title="Hold to reset"><span aria-live="polite">Reset</span></button><button id="hint">Hint</button></footer><button id="played" aria-pressed="false">Mark as played</button></main>
 <div id="countdown" aria-hidden="true"><span></span></div>
 <dialog id="modal"><h2></h2><p></p><button id="next"></button></dialog>
 <script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
@@ -483,7 +480,7 @@ const reset=$('reset'),label=reset.querySelector('span'),countdown=$('countdown'
 let hold=null
 function flashCount(n){
  label.textContent=n
- countNum.textContent=n
+ countNum.textContent='Resetting in '+n
  countdown.classList.add('show')
  countdown.classList.remove('flash')
  void countdown.offsetWidth
@@ -508,7 +505,7 @@ function beginReset(id){
   cancelReset()
   start(level,true)
   tone(330)
- },1000)}
+ },500)}
 }
 reset.onpointerdown=e=>{
  if(e.button!==0||!e.isPrimary)return
@@ -545,7 +542,7 @@ function show(title,body,label,action){
  const m=$('modal');m.querySelector('h2').textContent=title;m.querySelector('p').textContent=body
  $('next').textContent=label;$('next').onclick=()=>{m.close();action?.()};m.showModal()
 }
-$('help').onclick=()=>show('How to play','Fill every socket with the six loose pieces. Drag a piece onto the board, or select it and tap near its center on the board. Tap the selected piece to rotate clockwise. Use the Flip button to flip vertically. Progress saves automatically in this browser. A checkmark marks a solved puzzle. Hold Reset for three seconds to restart only this puzzle. Tap a piece you placed to pick it up again. Starting pieces stay fixed. Hint fits the selected piece and may return conflicting pieces to the tray.','Got it')
+$('help').onclick=()=>show('How to play','Fill every socket with the six loose pieces. Drag a piece onto the board, or select it and tap near its center on the board. Tap the selected piece to rotate clockwise. Use the Flip button to flip vertically. Progress saves automatically in this browser. A checkmark marks a solved puzzle. Hold Reset to restart only this puzzle. Tap a piece you placed to pick it up again. Starting pieces stay fixed. Hint fits the selected piece and may return conflicting pieces to the tray.','Got it')
 window.onresize=draw
 const current=read('current')
 start(Number.isInteger(current)&&current>=0?current:0)
